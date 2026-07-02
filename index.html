@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KostFinance AI v3.0 - Cloud Sync</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #0f172a; color: #e2e8f0; }
+    </style>
+</head>
+<body class="min-h-screen p-4 md:p-8">
+
+    <div class="max-w-6xl mx-auto">
+        <header class="mb-8 flex flex-col md:flex-row justify-between items-start md:items-center border-b border-slate-800 pb-6 gap-4">
+            <div>
+                <h1 class="text-3xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-cyan-400">
+                    <i class="fa-solid fa-wallet mr-2"></i>KostFinance AI <span class="text-xs bg-slate-800 text-cyan-400 px-2 py-0.5 rounded ml-2">v3.0 Cloud</span>
+                </h1>
+                <p class="text-slate-400 text-sm mt-1">Terhubung langsung ke Supabase. Transparan dan tersinkronisasi.</p>
+            </div>
+            <div class="flex gap-2">
+                <span id="connection-status" class="bg-amber-900 border border-amber-700 px-3 py-1.5 rounded-lg text-xs font-mono text-amber-400">
+                    Menghubungkan ke Database...
+                </span>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+            <div class="bg-slate-900 border border-slate-800 p-5 rounded-xl">
+                <p class="text-xs font-medium text-slate-400 uppercase">Target Anggaran (Budget)</p>
+                <p id="display-budget" class="text-2xl font-bold text-amber-400 mt-2">Memuat...</p>
+            </div>
+            <div class="bg-slate-900 border border-slate-800 p-5 rounded-xl">
+                <p class="text-xs font-medium text-slate-400 uppercase">Total Pengeluaran</p>
+                <p id="total-pengeluaran" class="text-2xl font-bold text-rose-400 mt-2">Memuat...</p>
+            </div>
+            <div class="bg-slate-900 border border-slate-800 p-5 rounded-xl">
+                <p class="text-xs font-medium text-slate-400 uppercase">Sisa Anggaran</p>
+                <p id="sisa-budget" class="text-2xl font-bold text-cyan-400 mt-2">Memuat...</p>
+            </div>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 p-6 rounded-xl shadow-lg mb-6">
+            <h2 class="text-lg font-semibold mb-4 text-slate-200"><i class="fa-solid fa-plus text-cyan-400 mr-2"></i>Catat Pengeluaran</h2>
+            <form id="transaction-form" class="space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-medium text-slate-400 mb-1">Kategori</label>
+                        <select id="category-select" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-sm text-slate-200">
+                            </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-400 mb-1">Jumlah (Rp)</label>
+                        <input type="number" id="amount" required class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-sm">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-400 mb-1">Keterangan</label>
+                    <input type="text" id="description" required class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-sm">
+                </div>
+                <button type="submit" class="w-full bg-cyan-600 hover:bg-cyan-500 text-white font-semibold py-2.5 rounded-lg text-sm transition">Simpan ke Cloud</button>
+            </form>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 p-6 rounded-xl shadow-lg">
+            <h2 class="text-lg font-semibold text-slate-200 mb-4"><i class="fa-solid fa-cloud text-cyan-400 mr-2"></i>Riwayat Live Database</h2>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm text-slate-400">
+                    <thead class="text-xs bg-slate-950 border-b border-slate-800 uppercase">
+                        <tr>
+                            <th class="py-3 px-4">Kategori</th>
+                            <th class="py-3 px-4">Deskripsi</th>
+                            <th class="py-3 px-4 text-right">Jumlah</th>
+                        </tr>
+                    </thead>
+                    <tbody id="transaction-list">
+                        </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const SUPABASE_URL = 'https://rqnsiaidcefhpthpadpv.supabase.co';
+        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJxbnNpYWlkY2VmaHB0cGhhZHB2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI5NDg5OTcsImV4cCI6MjA5ODUyNDk5N30.794Z8X1-dq-li_xSJlScPY5XD61zjefqgPYnHlMJ2T0';
+        
+        const supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        async function initData() {
+            try {
+                // 1. Ambil Budget
+                const { data: budgetData, error: err1 } = await supabase.from('budget_table').select('nominal').eq('id', 1).single();
+                if(err1) throw err1;
+                const budget = budgetData.nominal;
+                document.getElementById('display-budget').innerText = 'Rp ' + budget.toLocaleString('id-ID');
+
+                // 2. Ambil Kategori
+                const { data: catData, error: err2 } = await supabase.from('categories_table').select('name');
+                if(err2) throw err2;
+                const select = document.getElementById('category-select');
+                select.innerHTML = '';
+                catData.forEach(c => {
+                    select.innerHTML += `<option value="${c.name}">${c.name}</option>`;
+                });
+
+                // 3. Ambil Transaksi
+                const { data: trxData, error: err3 } = await supabase.from('transactions_table').select('*').order('created_at', { ascending: false });
+                if(err3) throw err3;
+                
+                let totalKeluar = 0;
+                const list = document.getElementById('transaction-list');
+                list.innerHTML = '';
+                
+                trxData.forEach(t => {
+                    totalKeluar += parseInt(t.amount);
+                    list.innerHTML += `
+                        <tr class="border-b border-slate-800/50 hover:bg-slate-800/20">
+                            <td class="py-3 px-4 font-semibold text-slate-300">${t.category}</td>
+                            <td class="py-3 px-4">${t.description}</td>
+                            <td class="py-3 px-4 text-right font-mono text-rose-400">-Rp ${parseInt(t.amount).toLocaleString('id-ID')}</td>
+                        </tr>
+                    `;
+                });
+
+                document.getElementById('total-pengeluaran').innerText = 'Rp ' + totalKeluar.toLocaleString('id-ID');
+                
+                const sisa = budget - totalKeluar;
+                document.getElementById('sisa-budget').innerText = 'Rp ' + sisa.toLocaleString('id-ID');
+
+                // Update Status
+                const status = document.getElementById('connection-status');
+                status.className = "bg-emerald-900 border border-emerald-700 px-3 py-1.5 rounded-lg text-xs font-mono text-emerald-400";
+                status.innerText = "Online & Tersinkronisasi";
+
+            } catch (error) {
+                console.error("Kesalahan Database:", error);
+                const status = document.getElementById('connection-status');
+                status.className = "bg-rose-900 border border-rose-700 px-3 py-1.5 rounded-lg text-xs font-mono text-rose-400";
+                status.innerText = "Koneksi Gagal / Tabel Kosong";
+            }
+        }
+
+        // Simpan Transaksi Baru ke DB
+        document.getElementById('transaction-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = e.target.querySelector('button');
+            const originalText = btn.innerText;
+            btn.innerText = 'Menyimpan...';
+
+            const newTrx = {
+                category: document.getElementById('category-select').value,
+                amount: document.getElementById('amount').value,
+                description: document.getElementById('description').value
+            };
+
+            const { error } = await supabase.from('transactions_table').insert([newTrx]);
+            
+            if(!error) {
+                e.target.reset();
+                initData(); 
+            } else {
+                alert("Gagal menyimpan data! Cek koneksi Anda.");
+            }
+            btn.innerText = originalText;
+        });
+
+        // Inisialisasi
+        initData();
+    </script>
+</body>
+</html>
